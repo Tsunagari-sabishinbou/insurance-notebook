@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>いざという時の保険帳</title>
+<meta name="claude:search" content="生命保険と損害保険を登録し、死亡・入院・休業・事故などの場面ごとに受け取れる保障を一覧できる保険管理アプリ。会社員の労災や傷病手当金の概算も表示する。">
+<style>
+:root{--bg:#f3f6f5;--card:#fff;--ink:#14302c;--sub:#536b66;--line:#cbd9d5;--main:#0d6b5c;--on:#fff;--warn:#a84300;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1c1a;--card:#172926;--ink:#e6f1ee;--sub:#a3bbb5;--line:#32504a;--main:#63cbb6;--on:#062a23;--warn:#ffb074;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1c1a;--card:#172926;--ink:#e6f1ee;--sub:#a3bbb5;--line:#32504a;--main:#63cbb6;--on:#062a23;--warn:#ffb074;color-scheme:dark}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1{font-size:24px;margin:0 0 8px}h2{font-size:18px;margin:28px 0 8px}
+section.box,li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin:8px 0;list-style:none}
+ul{padding:0;margin:0}
+label{display:block;font-size:14px;color:var(--sub);margin-top:8px}
+input,select,textarea{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+button{font:inherit;min-height:44px;padding:6px 12px;border:1px solid var(--main);border-radius:8px;background:none;color:var(--main);cursor:pointer}
+button.p,button[aria-pressed="true"]{background:var(--main);color:var(--on)}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+.num{font-size:26px;font-weight:700}
+small{color:var(--sub);display:block}[hidden]{display:none!important}
+@media print{.np,button{display:none!important}body{background:#fff}}.warn{color:var(--warn);font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<h1>いざという時の保険帳</h1>
+<small>表示される金額は概算であり、実際の給付は保険会社・各制度の審査によります。契約内容は保険証券でご確認ください。</small>
+<div class="row" id="ev"></div>
+<section class="box" id="gap"></section>
+<div id="res" aria-live="polite"></div>
+
+<h2 class="np">働き方</h2>
+<section class="box np">
+<label>区分<select id="job"><option value="emp">会社員</option><option value="self">個人事業（国民健康保険）</option></select></label>
+<label>会社員：月給（額面・円）<input id="pay" type="number" min="0" inputmode="numeric"></label>
+<label>個人事業：労災特別加入の給付基礎日額（円。未加入は空欄）<input id="base" type="number" min="0" inputmode="numeric"></label>
+<label>生年月（年齢で補償が変わる保険の計算用・本人が被保険者の場合）<input id="birth" type="month"></label>
+<label>勤務先の上乗せ補償・団体保険・有給残など<textarea id="memo" rows="2"></textarea></label>
+</section>
+
+<h2 class="np">保険を登録</h2>
+<section class="box np">
+<label>種類<select id="kind"><option>生命保険</option><option>損害保険</option><option>個人年金保険</option><option>変額保険（変額年金を含む）</option></select></label>
+<label>保険の名前と会社<input id="name"></label>
+<div id="covs"></div>
+<p><button id="more">＋ 補償を追加する</button></p>
+<label>毎月の保険料（円。年払いは12で割る）<input id="prem" type="number" min="0" inputmode="numeric"></label>
+<label>払込開始の年月<input id="paystart" type="month" placeholder="2020-04"></label>
+<label>払込終了の年月（終身払いは空欄）<input id="payend" type="month" placeholder="2032-03"></label>
+<label>保障の満期・更新日（終身は空欄）<input id="end" type="date"></label>
+<label>連絡先・請求の条件（免責など）<input id="note"></label>
+<label>死亡保険金などの受取人（続柄も）<input id="payee"></label>
+<label>証券の保管場所（証券番号は入れないでください）<input id="where"></label>
+<p><button class="p" id="add">登録する</button> <button id="cancel" hidden>編集をやめる</button></p>
+<small>保険料や満期は、1契約につき1回の入力です。</small>
+</section>
+<h2>登録した保険</h2>
+<section class="box" id="total"></section>
+<ul id="list"></ul>
+
+<h2 class="np">バックアップ</h2>
+<section class="box np">
+<small>データはこの端末のブラウザにだけ保存されます。消える場合があるので、下の文字列を控えてください。</small>
+<textarea id="bk" rows="3" aria-label="バックアップ"></textarea>
+<div class="row"><button id="out">書き出す</button><button id="in">読み込む</button></div>
+<small id="msg"></small>
+</section>
+<h2 class="np">オールクリア</h2>
+<section class="box np">
+<small>この端末に保存した保険、月給、メモなどをすべて消します。元に戻せません。</small>
+<p><button id="clr">すべて消去する</button></p>
+<small id="cmsg" role="status"></small>
+</section>
+</main>
+<script>
+const EV=["死亡","入院","通院","手術","がん診断","仕事中・通勤のけが病気","私用のけが病気で休業","自動車事故","火災・自然災害","他人への賠償","後遺障害","老後の年金","解約・満期の受取","要介護","長期の就業不能"];
+const SUB={"入院":["病気","けが","がん","特定疾病（七大疾病など）"],"死亡":["がん","がん以外の病気","不慮の事故"],"後遺障害":["交通事故","日常・業務中のけが","病気（高度障害・要介護）"],"老後の年金":["終身年金","確定年金（有期）","夫婦年金"],"要介護":["公的介護保険の要介護認定に連動","保険会社所定の要介護状態","認知症"]};
+const $=i=>document.getElementById(i);
+let d={job:"emp",pay:"",base:"",memo:"",birth:"",items:[]},cur="入院";
+try{d=Object.assign(d,JSON.parse(localStorage.getItem("hoken")||"{}"))}catch(e){}
+const save=()=>{try{localStorage.setItem("hoken",JSON.stringify(d))}catch(e){$("msg").textContent="保存できません。書き出して控えてください。"}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const yen=n=>Math.round(n).toLocaleString()+"円";
+const age=()=>{if(!d.birth)return null;const p=d.birth.split("-"),n=new Date();return n.getFullYear()-p[0]-(n.getMonth()+1<+p[1]?1:0)};
+const amount=x=>{const a=age(),ch=x.chg&&x.amt2!==""&&x.amt2!==undefined;let v=x.amt,t="";
+if(ch){if(a!==null&&a>=+x.chg){v=x.amt2;t="（"+x.chg+"歳以降）"}else t="　"+x.chg+"歳から"+(+x.amt2?yen(+x.amt2):"補償なし")+(a===null?"（生年月を入力すると現在の額を表示）":"")}
+return(v===""?"金額未入力・無制限":+v===0?"補償なし":x.unit+" "+yen(+v))+t};
+EV.forEach(e=>{const b=document.createElement("button");b.textContent=e;b.onclick=()=>{cur=e;draw()};$("ev").append(b)});
+function pub(){
+const emp=d.job==="emp",out=[];
+const box=(t,v,s)=>out.push(`<li><b>${t}</b>${v?`<div class="num">${v}</div>`:""}<small>${s}</small></li>`);
+if(cur==="仕事中・通勤のけが病気"){
+ const day=emp?d.pay*3/91:+d.base;
+ if(emp||day) box("労災保険 休業（補償）給付＋特別支給金",day?"1日 約"+yen(day*.8):"","休業4日目から、給付基礎日額の60%＋20%。"+(emp?"月給×3か月÷91日で概算（賞与を除く）。最初の3日は、業務災害なら会社の休業補償（平均賃金の60%以上）。":"特別加入の承認内容と業務の範囲を確認してください。"));
+ else box("公的な休業補償が確認できません","","労災の特別加入が未入力です。個人タクシーは特別加入の対象業種です。");
+}
+if(cur==="私用のけが病気で休業"){
+ if(emp) box("健康保険 傷病手当金",d.pay?"1日 約"+yen(d.pay/30*2/3):"","連続3日休んだ後の4日目から、通算1年6か月。正式には直近12か月の標準報酬月額の平均で計算。給与が出る日は調整されます。");
+ else box("傷病手当金は原則ありません","","市町村の国民健康保険の場合。国保組合は独自の給付があるため規約を確認してください。");
+}
+if(cur==="後遺障害")box("公的な障害給付","",(emp?"業務・通勤中なら労災の障害（補償）給付。":"労災の特別加入をしていない個人事業主は、労災の給付はありません。")+"けが・病気で一定の障害が残れば障害年金。交通事故は自賠責の後遺障害も確認。等級と金額は個別審査で変わるため計算しません。");
+if(cur==="老後の年金")box("公的年金（国民年金・厚生年金）","","受給額は加入記録と受取開始年齢で決まります。見込額はねんきんネットで確認できます。");
+if(cur==="要介護")box("公的介護保険","","要介護・要支援の認定を受けると、介護サービスを自己負担1〜3割で使えます。現金は出ません。65歳未満は、特定の病気が原因の場合だけ対象です。");
+if(cur==="長期の就業不能")box(emp?"傷病手当金のあとは障害年金":"公的な所得補償は限られます","",emp?"傷病手当金は通算1年6か月まで。その後も働けない場合は、障害年金の対象になるか確認してください。":"国民健康保険に傷病手当金は原則なく、障害年金は障害の程度で決まります。民間の就業不能保険や、労災の特別加入の範囲が収入の支えになります。");
+if(["入院","手術","がん診断"].includes(cur)) box("高額療養費制度","","医療費の自己負担に月ごとの上限があります。上限額は所得と年齢で異なり、制度改正もあるため、加入先で確認してください。差額ベッド代と食事代は対象外です。");
+if(cur==="死亡") box("遺族年金"+(emp?"・労災の遺族給付":""),"","家族構成、加入歴、死亡の原因で変わるため金額は計算しません。年金事務所で確認してください。");
+return out.join("");
+}
+function addRow(c={}){
+const r=document.createElement("div");r.className="box cov";
+r.innerHTML=`<label>何が起きた時に出るか<select class="w">${EV.map(e=>`<option>${e}</option>`).join("")}</select></label><label>金額（円。無制限は空欄）<input class="a" type="number" min="0" inputmode="numeric"></label><label>金額の単位<select class="u"><option>一時金</option><option>日額</option><option>月額</option><option>年額</option><option>限度額</option><option>目安額（運用で変動）</option></select></label><label>補償が変わる年齢（変わらないときは空欄）<input class="c" type="number" min="1" max="120" inputmode="numeric"></label><label>変更後の金額（円。補償が終わるなら0）<input class="a2" type="number" min="0" inputmode="numeric"></label><label class="wpl" hidden>免責期間（日数。例：60日、180日。給付が始まるまでの待ち期間）<input class="wp" type="number" min="0" inputmode="numeric"></label><label class="psl" hidden>年金の受取開始年齢<input class="ps" type="number" min="1" max="120" inputmode="numeric"></label><div class="sub"></div><p><button>この補償を外す</button></p>`;
+r.querySelector(".w").value=c.when||"入院";const build=k=>{const w=r.querySelector(".w").value,o=SUB[w]||[],s=r.querySelector(".sub");s.hidden=!o.length;r.querySelector(".psl").hidden=w!=="老後の年金";r.querySelector(".wpl").hidden=w!=="長期の就業不能";s.innerHTML=o.length?`<small>${w}の対象（複数選択可）</small>`+o.map(t=>`<label style="display:inline-block;margin-right:12px;color:var(--ink)"><input type="checkbox" style="width:auto" value="${t}"> ${t}</label>`).join(""):"";(k||[]).forEach(v=>{const i=[...s.querySelectorAll("input")].find(i=>i.value===v);if(i)i.checked=true})};
+r.querySelector(".w").onchange=()=>build();build(c.sub);r.querySelector(".a").value=c.amt||"";r.querySelector(".u").value=c.unit||"一時金";r.querySelector(".c").value=c.chg||"";r.querySelector(".a2").value=c.amt2===undefined?"":c.amt2;r.querySelector(".ps").value=c.ps||"";r.querySelector(".wp").value=c.wp||"";
+r.querySelector("button").onclick=()=>{if($("covs").children.length>1)r.remove()};
+$("covs").append(r);
+}
+function resetRows(){$("covs").innerHTML="";addRow()}
+$("more").onclick=()=>addRow();
+const norm=x=>x.covers?x:{...x,covers:[{when:x.when,amt:x.amt,unit:x.unit}]};
+const subTxt=c=>{const t=[c.ps?esc(c.ps)+"歳から":"",c.wp?"免責"+esc(c.wp)+"日":"",...(c.sub||[]).map(esc)].filter(Boolean);return t.length?"（"+t.join("・")+"）":""};
+function draw(){
+d.items=d.items.map(norm);
+[...$("ev").children].forEach(b=>b.setAttribute("aria-pressed",b.textContent===cur));
+const cnt={};d.items.forEach(x=>x.covers.forEach(c=>cnt[c.when]=(cnt[c.when]||0)+1));
+$("gap").innerHTML=`<b>備えの全体像</b><small>登録済み：${EV.filter(e=>cnt[e]).map(e=>e+cnt[e]+"件").join("、")||"なし"}</small><small class="warn">民間保険が未登録：${EV.filter(e=>!cnt[e]).join("、")||"なし"}</small><small>未登録は不足を意味しません。公的給付や貯蓄で足りる場合もあります。</small>`;
+const m=d.items.flatMap(x=>x.covers.filter(c=>c.when===cur).map(c=>({...x,...c})));
+let h=`<h2>${cur}の時</h2><ul>`+pub();
+h+=m.map(x=>`<li><b>${esc(x.name)}</b><div class="num">${amount(x)}</div><small>${x.kind}${subTxt(x)?"　対象"+subTxt(x):""}　${esc(x.note)}</small></li>`).join("");
+h+="</ul>";
+if(!m.length)h+=`<p class="warn">この場面の民間保険は登録されていません。</p>`;
+if(cur==="長期の就業不能"&&m.some(x=>x.wp))h+=`<p class="warn">免責期間中は給付がありません（最長${Math.max(...m.map(x=>+x.wp||0))}日）。${d.job==="emp"?"会社員は傷病手当金などで、":"個人事業は国民健康保険に傷病手当金が原則ないため、"}その間の収入と生活費を確認してください。</p>`;
+if(cur==="他人への賠償"&&m.length>1)h+=`<p class="warn">賠償の保障が複数あります。重複していないか確認してください。</p>`;
+if(d.job==="emp"&&d.memo)h+=`<small>勤務先の補償メモ：${esc(d.memo)}</small>`;
+h+=`<small>公的制度は2026年12月時点の概要です。支給可否は各窓口の判断です。</small>`;
+$("res").innerHTML=h;
+const now=new Date(),ym=now.getFullYear()*12+now.getMonth();
+const num=s=>{const p=String(s).split("-");return p[0]*12+(p[1]-1)};
+let month=0,rest=0,open=0;
+d.items.forEach(x=>{const p=+x.prem||0;if(!p)return;if(x.payend){const n=num(x.payend)-Math.max(ym,x.paystart?num(x.paystart):ym)+1;if(n>0)rest+=p*n;if(num(x.payend)<ym)return}else open++;if(x.paystart&&num(x.paystart)>ym)return;month+=p});
+$("total").innerHTML=`毎月の保険料の合計<div class="num">${yen(month)}</div>年間 ${yen(month*12)}<br>払込終了までの残り（終了年月を入力した分） ${yen(rest)}${open?`<small>終了年月がない${open}件は残りの総額に含みません。</small>`:""}<small>残りの額は今月分を含む概算です。以前に補償ごとに分けて登録した保険は、保険料が重複していないか確認してください。</small>`;
+$("list").innerHTML=d.items.map((x,i)=>{const left=x.end?(new Date(x.end)-Date.now())/864e5:999;return `<li><b>${esc(x.name)}</b><small>${x.kind}<br>${x.covers.map(c=>`${esc(c.when)}${subTxt(c)}：${amount(c)}`).join("<br>")}</small><small>保険料：${x.prem?"月"+yen(+x.prem):"未入力"}<br>払込期間：${esc(x.paystart||"未入力")} ～ ${esc(x.payend||"終了未入力・終身払い")}<br>保障の満期：${esc(x.end||"未入力・終身")}</small><small>受取人：${esc(x.payee||"未入力")}　証券の保管場所：${esc(x.where||"未入力")}</small>${left<90?`<div class="warn">${left<0?"満期日を過ぎています":"90日以内に満期・更新"}（${x.end}）</div>`:""}<button data-e="${i}">編集</button> <button data-i="${i}">削除</button></li>`}).join("")||"<li>まだありません。上の欄から1件目を登録してください。</li>";
+}
+["job","pay","base","memo","birth"].forEach(k=>{$(k).value=d[k];$(k).oninput=()=>{d[k]=$(k).value;save();draw()}});
+let editing=null;
+function stopEdit(){editing=null;$("add").textContent="登録する";$("cancel").hidden=true;["name","prem","paystart","payend","end","note","payee","where"].forEach(k=>$(k).value="");resetRows()}
+$("cancel").onclick=stopEdit;
+$("add").onclick=()=>{if(!$("name").value.trim()){$("name").focus();return}const x={};["kind","name","prem","paystart","payend","end","note","payee","where"].forEach(k=>x[k]=$(k).value);
+x.covers=[...$("covs").children].map(r=>({when:r.querySelector(".w").value,amt:r.querySelector(".a").value,unit:r.querySelector(".u").value,chg:r.querySelector(".c").value,amt2:r.querySelector(".a2").value,ps:r.querySelector(".w").value==="老後の年金"?r.querySelector(".ps").value:"",wp:r.querySelector(".w").value==="長期の就業不能"?r.querySelector(".wp").value:"",sub:[...r.querySelectorAll(".sub input:checked")].map(i=>i.value)}));if(editing===null)d.items.push(x);else d.items[editing]=x;stopEdit();cur=x.covers[0].when;save();draw()};
+$("list").onclick=e=>{const b=e.target.closest("button");if(!b)return;
+if(b.dataset.e!==undefined){editing=+b.dataset.e;const x=d.items[editing];["kind","name","prem","paystart","payend","end","note","payee","where"].forEach(k=>$(k).value=x[k]||"");$("covs").innerHTML="";x.covers.forEach(addRow);$("add").textContent="変更を保存する";$("cancel").hidden=false;$("kind").scrollIntoView({block:"center"});$("name").focus({preventScroll:true});return}if(b.textContent==="削除"){b.textContent="もう一度押すと削除";return}d.items.splice(+b.dataset.i,1);stopEdit();save();draw()};
+$("out").onclick=()=>{$("bk").value=JSON.stringify(d);$("bk").select()};
+$("in").onclick=()=>{try{const n=JSON.parse($("bk").value);if(!Array.isArray(n.items))throw 0;d=n;stopEdit();["job","pay","base","memo","birth"].forEach(k=>$(k).value=d[k]||"");save();draw();$("msg").textContent="読み込みました。"}catch(e){$("msg").textContent="読み込めません。書き出した文字列を全部貼ってください。"}};
+let armed;
+$("clr").onclick=()=>{
+const b=$("clr");
+if(!armed){$("cmsg").textContent="";b.textContent="もう一度押すと全部消えます";armed=setTimeout(()=>{armed=0;b.textContent="すべて消去する"},5000);return}
+clearTimeout(armed);armed=0;b.textContent="すべて消去する";
+d={job:"emp",pay:"",base:"",memo:"",birth:"",items:[]};cur="入院";stopEdit();
+document.querySelectorAll("input,textarea").forEach(e=>e.value="");
+document.querySelectorAll("select").forEach(e=>e.selectedIndex=0);
+$("msg").textContent="";
+try{localStorage.removeItem("hoken");$("cmsg").textContent="すべて消去しました。"}catch(e){$("cmsg").textContent="画面は消去しましたが、保存データを削除できませんでした。"}
+draw();
+};
+resetRows();draw();
+</script>
+</body>
+</html>
